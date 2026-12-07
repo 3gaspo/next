@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { isGuestSession } from '@3gaspo/app-ui/guestSession';
+import { clearAccountOnboarding, startAccountOnboarding } from '@3gaspo/app-ui/accountOnboarding';
 import { 
   getAuth, 
   onAuthStateChanged, 
@@ -67,11 +68,13 @@ export class FirebaseAuthProvider implements IAuthProvider {
     await signInWithEmailAndPassword(auth, email, pass);
   }
   async signUp(email: string, pass: string) {
-    await createUserWithEmailAndPassword(auth, email, pass);
+    const { user } = await createUserWithEmailAndPassword(auth, email, pass);
+    startAccountOnboarding(user.uid);
   }
   resetPassword = (email: string) => sendPasswordResetEmail(auth, email);
   async signOut() {
     await signOut(auth);
+    clearAccountOnboarding();
   }
 }
 

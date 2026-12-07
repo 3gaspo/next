@@ -50,20 +50,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [skippedTaskIds, setSkippedTaskIds] = useState<string[]>([]);
+  const activeUser = useRef<typeof user>(null);
 
   useEffect(() => {
     try {
       const unsub = authProvider.onAuthStateChanged((state) => {
+        activeUser.current = state.user;
         if (state.error) {
           setLoadError("Could not load data.");
           setLoading(false);
           return;
         }
         setUser(state.user);
+        setLoading(!!state.user);
+        setLoadError(null);
         if (!state.user) {
           setTasks([]);
-          setLoadError(null);
-          setLoading(false);
           setSkippedTaskIds([]);
         }
       });
@@ -133,12 +135,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [user, saveSkippedToStorage]);
 
   const fetchData = useCallback(async () => {
-    if (!user) return;
+    if (!user || activeUser.current !== user) return;
     try {
       const [fetchedTasks, fetchedSettings] = await Promise.all([
         dataProvider.getTasks(user.uid),
         dataProvider.getSettings(user.uid)
       ]);
+      if (activeUser.current !== user) return;
       setTasks(fetchedTasks);
       setSettings({
         priority: { ...DEFAULT_PRIORITY_SETTINGS, ...(fetchedSettings?.priority || {}) },
@@ -148,10 +151,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       });
       setLoadError(null);
     } catch (error) {
+      if (activeUser.current !== user) return;
       console.error('Fetch error:', error);
       setLoadError('Could not load data. Try again.');
     } finally {
-      setLoading(false);
+      if (activeUser.current === user) setLoading(false);
     }
   }, [user]);
 
