@@ -8,7 +8,7 @@ Les icônes utilisent un canevas de 512 × 512, un fond noir opaque et des forme
 
 ## Fonctionnalités
 
-- Création et édition de tâches et dossiers imbriqués, navigation par fil d’Ariane et progression des branches.
+- Création et édition de tâches et dossiers imbriqués, navigation par fil d’Ariane et progression des branches. Comme Statistics, le compteur de Database comptabilise uniquement les tâches sans enfants et exclut les dossiers, même vides.
 - Accueil centré sur les tâches non-dossiers sans enfants, classées par priorité ; nombre de tâches affichées réglable de 1 à 50.
 - Échéance, âge, importance, durée en minutes, effort et appréciation pris en compte dans le score.
 - Validation des tâches, possibilité de les ignorer pour la journée et réinitialisation des tâches ignorées.
@@ -111,6 +111,12 @@ Les variables `GEMINI_API_KEY` et `APP_URL` présentes dans le fichier d’exemp
 
 
 Les réglages signalent une sauvegarde en cours et les échecs avec Retry. Les changements sont écrits dans l’ordre ; une valeur rejetée n’est pas présentée comme enregistrée. Les champs numériques conservent la saisie pendant l’attente.
+
+## Sessions et statistiques
+
+Lors d’une modification, [seuls les champs modifiés](src/lib/taskChanges.ts) sont appliqués à la version relue. Le nettoyage de l’historique conserve les tâches modifiées ou inconnues de la vue initiale et leurs ancêtres. Sous Firestore, les mutations participent à une révision commune dans `users/{uid}/settings/taskTree`. Les grands ensembles sont supprimés par lots en partant des feuilles. Voir les [tests de concurrence](tests/task-changes.test.ts).
+
+Statistics conserve les filtres à minuit et au retour de veille. Les barres et le total de la période utilisent les mêmes journées locales, du premier jour entier à la fin du jour courant.
 
 ## Interface partagée
 

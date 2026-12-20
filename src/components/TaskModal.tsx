@@ -9,7 +9,7 @@ import { format, parseISO } from 'date-fns';
 interface TaskModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (task: Partial<Task>) => void | Promise<void>;
+  onSave: (task: Partial<Task>, original?: Task) => void | Promise<void>;
   task?: Task | null;
   parentId?: string | null;
   initialIsFolder?: boolean;
@@ -37,10 +37,10 @@ export default function TaskModal({ isOpen, onClose, onSave, task, parentId, ini
       setName(task.name);
       setAddedDate(task.createdAt ? format(parseISO(task.createdAt), 'yyyy-MM-dd') : todayStr);
       setDeadline(task.deadline || '');
-      setImportance(String(task.importance || 5));
-      setDuration(String(task.duration || 30));
-      setEffort(String(task.effort || 3));
-      setAppreciation(String(task.appreciation || 5));
+      setImportance(String(task.importance ?? 5));
+      setDuration(String(task.duration ?? 30));
+      setEffort(String(task.effort ?? 3));
+      setAppreciation(String(task.appreciation ?? 5));
     } else {
       setIsFolder(Boolean(initialIsFolder));
       setName('');
@@ -61,7 +61,9 @@ export default function TaskModal({ isOpen, onClose, onSave, task, parentId, ini
     
     // Create an ISO string for createdAt from the chosen addedDate
     let createdAtISO: string;
-    if (addedDate) {
+    if (task?.createdAt && addedDate === format(parseISO(task.createdAt), 'yyyy-MM-dd')) {
+      createdAtISO = task.createdAt;
+    } else if (addedDate) {
       const parsedDate = new Date(`${addedDate}T00:00:00`);
       createdAtISO = isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
     } else {
@@ -80,7 +82,7 @@ export default function TaskModal({ isOpen, onClose, onSave, task, parentId, ini
         effort: isFolder ? 0 : (Number(effort) || 0),
         appreciation: isFolder ? 0 : (Number(appreciation) || 0),
         parentId: task ? task.parentId : (parentId || null),
-      });
+      }, task ?? undefined);
       onClose();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save. Try again.');

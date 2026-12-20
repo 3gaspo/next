@@ -42,10 +42,10 @@ export function getLeafTasks(allTasks: Task[]): Task[] {
 }
 
 export function getDescendantCounts(taskId: string, allTasks: Task[]) {
-  const descendants = getDescendants(taskId, allTasks);
+  const leaves = getLeafTasks(getDescendants(taskId, allTasks));
   return {
-    total: descendants.length,
-    completed: descendants.filter(d => d.completed).length
+    total: leaves.length,
+    completed: leaves.filter(task => task.completed).length,
   };
 }
 

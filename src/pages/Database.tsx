@@ -195,7 +195,7 @@ export default function Database() {
                     </h3>
                     <div className="ui-meta text-[10px] uppercase font-bold tracking-widest text-ui-ink/40 mt-0.5 flex items-center gap-2 flex-wrap">
                       <span>
-                        {isItemFolder ? `${completed} / ${total} tasks` : 'Leaf Task'}
+                        {isItemFolder ? `${completed} / ${total} ${total === 1 ? 'task' : 'tasks'}` : 'Leaf Task'}
                       </span>
                       {task.deadline && (
                         <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold normal-case bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full text-[10px]">

@@ -4,7 +4,7 @@ import { DEFAULT_DARK_MODE } from '@3gaspo/app-ui/themePreference';
 import { isToday, parseISO } from 'date-fns';
 import { Task, UserSettings, DEFAULT_PRIORITY_SETTINGS } from '../types';
 import { authProvider, dataProvider } from '../services/providerFactory';
-import { getLeafTasks, getCompletedHistoryIds } from '../lib/tree';
+import { getLeafTasks } from '../lib/tree';
 import { sortTasksByPriority } from '../lib/priority';
 import { useToday } from './useToday';
 
@@ -22,7 +22,7 @@ interface DataContextType {
   skipTaskForToday: (taskId: string) => void;
   unskipTask: (taskId: string) => void;
   resetSkippedTasks: () => void;
-  saveTask: (taskData: Partial<Task>) => Promise<void>;
+  saveTask: (taskData: Partial<Task>, original?: Task) => Promise<void>;
   toggleTask: (taskId: string) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   updateSettings: (newSettings: SettingsUpdate) => Promise<void>;
@@ -184,7 +184,7 @@ function isCompletedToday(task: Task): boolean {
     ];
   }, [tasks, settings.priority, today]);
 
-  const saveTask = async (taskData: Partial<Task>) => {
+  const saveTask = async (taskData: Partial<Task>, original?: Task) => {
     if (!user) return;
     const now = new Date().toISOString();
     if ('id' in taskData && taskData.id) {
@@ -195,7 +195,8 @@ function isCompletedToday(task: Task): boolean {
         updates.effort = 0;
         updates.appreciation = 0;
       }
-      await dataProvider.updateTask(user.uid, id, { ...updates, updatedAt: now });
+      if (!original) throw Error('Reopen this task before saving.');
+      await dataProvider.updateTask(user.uid, id, { ...updates, updatedAt: now }, original);
     } else {
       const isFolder = Boolean(taskData.isFolder);
       await dataProvider.addTask(user.uid, {
@@ -225,13 +226,13 @@ function isCompletedToday(task: Task): boolean {
       completed: !task.completed,
       completedAt: !task.completed ? now : null,
       updatedAt: now
-    });
+    }, task);
     await fetchData();
   };
 
   const deleteTask = async (taskId: string) => {
     if (!user) return;
-    await dataProvider.deleteSubtree(user.uid, taskId);
+    await dataProvider.removeTasks(user.uid, tasks, { root: taskId });
     await fetchData();
   };
 
@@ -252,8 +253,7 @@ function isCompletedToday(task: Task): boolean {
 
   const resetAll = async () => {
     if (!user) return;
-    const allTaskIds = tasks.map(t => t.id);
-    await dataProvider.deleteTasks(user.uid, allTaskIds);
+    await dataProvider.removeTasks(user.uid, tasks, 'reset');
     const defaultSettings: UserSettings = { 
       priority: DEFAULT_PRIORITY_SETTINGS, 
       darkMode: Boolean(settings.darkMode), 
@@ -268,8 +268,7 @@ function isCompletedToday(task: Task): boolean {
 
   const clearHistory = async () => {
     if (!user) return;
-    const completedTaskIds = getCompletedHistoryIds(tasks);
-    await dataProvider.deleteTasks(user.uid, completedTaskIds);
+    await dataProvider.removeTasks(user.uid, tasks, 'history');
     await fetchData();
   };
 

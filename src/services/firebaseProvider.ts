@@ -14,15 +14,13 @@ import {
   collection, 
   doc, 
   getDocs, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  getDoc, 
+  getDoc,
   setDoc,
-  query,
-  where,
-  writeBatch
+  runTransaction,
+  getDocsFromServer,
+  type Transaction,
 } from 'firebase/firestore';
+import { conflict, removalIds, taskPatch, type Removal } from '../lib/taskChanges';
 import { IAuthProvider, IDataProvider } from './interfaces';
 import { Task, UserSettings, AuthState } from '../types';
 
@@ -79,8 +77,15 @@ export class FirebaseAuthProvider implements IAuthProvider {
 }
 
 export class FirebaseDataProvider implements IDataProvider {
-  private getUserRef(uid: string) {
-    return doc(db, 'users', uid);
+  // Every mutation touches this document. A child added while the tree is
+  // being checked invalidates the transaction, including a previously unseen ID.
+  private mutateTree(uid: string, operation: (tx: Transaction) => Promise<void>) {
+    const ref = doc(db, 'users', uid, 'settings', 'taskTree');
+    return runTransaction(db, async tx => {
+      const version = (await tx.get(ref)).data()?.revision ?? 0;
+      await operation(tx);
+      tx.set(ref, { revision: version + 1 });
+    });
   }
 
   async getTasks(uid: string): Promise<Task[]> {
@@ -90,47 +95,49 @@ export class FirebaseDataProvider implements IDataProvider {
   }
 
   async addTask(uid: string, task: Omit<Task, 'id'>): Promise<string> {
-    const tasksCol = collection(db, 'users', uid, 'tasks');
-    const docRef = await addDoc(tasksCol, task);
-    return docRef.id;
-  }
-
-  async updateTask(uid: string, taskId: string, updates: Partial<Task>): Promise<void> {
-    const docRef = doc(db, 'users', uid, 'tasks', taskId);
-    await updateDoc(docRef, updates);
-  }
-
-  async deleteTask(uid: string, taskId: string): Promise<void> {
-    const docRef = doc(db, 'users', uid, 'tasks', taskId);
-    await deleteDoc(docRef);
-  }
-
-  async deleteTasks(uid: string, taskIds: string[]): Promise<void> {
-    if (taskIds.length === 0) return;
-    const batch = writeBatch(db);
-    taskIds.forEach(id => {
-      batch.delete(doc(db, 'users', uid, 'tasks', id));
+    const ref = doc(collection(db, 'users', uid, 'tasks'));
+    await this.mutateTree(uid, async tx => {
+      if (task.parentId && !(await tx.get(doc(db, 'users', uid, 'tasks', task.parentId))).exists()) conflict();
+      tx.set(ref, task);
     });
-    await batch.commit();
+    return ref.id;
   }
 
-  async deleteSubtree(uid: string, taskId: string): Promise<void> {
-    const batch = writeBatch(db);
-    const tasks = await this.getTasks(uid);
-    
-    const getDescendantIds = (id: string): string[] => {
-      const children = tasks.filter(t => t.parentId === id);
-      return children.reduce((acc, child) => {
-        return [...acc, child.id, ...getDescendantIds(child.id)];
-      }, [] as string[]);
-    };
-
-    const idsToDelete = [taskId, ...getDescendantIds(taskId)];
-    idsToDelete.forEach(id => {
-      batch.delete(doc(db, 'users', uid, 'tasks', id));
+  async updateTask(uid: string, taskId: string, updates: Partial<Task>, original: Task): Promise<void> {
+    const ref = doc(db, 'users', uid, 'tasks', taskId);
+    await this.mutateTree(uid, async tx => {
+      const saved = await tx.get(ref);
+      if (!saved.exists()) conflict();
+      const patch = taskPatch({ ...saved.data(), id: taskId } as Task, original, updates);
+      if (Object.keys(patch).length) tx.update(ref, patch);
     });
-    
-    await batch.commit();
+  }
+
+  async removeTasks(uid: string, viewed: Task[], mode: Removal): Promise<void> {
+    const tasks = collection(db, 'users', uid, 'tasks');
+    let more = true;
+    while (more) {
+      await this.mutateTree(uid, async tx => {
+        const snapshot = await getDocsFromServer(tasks);
+        const current = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as Task));
+        const ids = new Set(removalIds(current, viewed, mode));
+        // Large histories are pruned from the leaves. Never split a parent
+        // from a child that will only be removed by a later transaction.
+        more = ids.size > 400;
+        if (more) {
+          const parents = new Set(current.map(t => t.parentId));
+          for (const id of ids) if (parents.has(id)) ids.delete(id);
+          if (!ids.size) conflict();
+        }
+        const refs = [...ids].slice(0, 400).map(id => doc(db, 'users', uid, 'tasks', id));
+        const originals = new Map(current.map(t => [t.id, t]));
+        const fresh = await Promise.all(refs.map(ref => tx.get(ref)));
+        for (const row of fresh) {
+          if (!row.exists() || row.data().updatedAt !== originals.get(row.id)?.updatedAt) conflict();
+        }
+        refs.forEach(ref => tx.delete(ref));
+      });
+    }
   }
 
   async getSettings(uid: string): Promise<UserSettings | null> {

@@ -6,18 +6,15 @@ import StatsChart from '../components/StatsChart';
 import { 
   format, 
   subDays, 
-  startOfDay, 
+  addDays,
   parseISO, 
   eachDayOfInterval,
-  subMonths,
   subYears,
   eachWeekOfInterval,
   eachMonthOfInterval,
   isSameDay,
   isSameWeek,
-  isSameMonth,
-  startOfWeek,
-  startOfMonth
+  isSameMonth
 } from 'date-fns';
 import { ChevronDown, CheckCircle, ListTodo } from 'lucide-react';
 import { getLeafTasks } from '../lib/tree';
@@ -25,7 +22,7 @@ import { getLeafTasks } from '../lib/tree';
 type Period = 'weekly' | 'monthly' | 'yearly';
 
 export default function Stats() {
-  const { tasks, loading } = useData();
+  const { tasks, loading, today } = useData();
   const [projectId, setProjectId] = useState<string>('all');
   const [period, setPeriod] = useState<Period>('weekly');
 
@@ -34,7 +31,7 @@ export default function Stats() {
   }, [tasks]);
 
   const stats = useMemo(() => {
-    const now = new Date();
+    const now = today;
     
     // Filter by project
     const projectSubtasks = projectId === 'all' 
@@ -55,34 +52,28 @@ export default function Stats() {
     const completedTasks = leafTasks.filter(t => t.completed && t.completedAt);
     const totalToDos = leafTasks.filter(t => !t.completed).length;
 
-    // Period specific data
-    let periodStart: Date;
-    let chartData: { date: string, count: number }[] = [];
-
-    if (period === 'weekly') {
-      periodStart = subDays(now, 6);
-      const days = eachDayOfInterval({ start: periodStart, end: now });
-      chartData = days.map(day => ({
-        date: formatWeekday(day),
-        count: completedTasks.filter(t => isSameDay(parseISO(t.completedAt!), day)).length
-      }));
-    } else if (period === 'monthly') {
-      periodStart = subDays(now, 28); // Roughly 4 weeks
-      const weeks = eachWeekOfInterval({ start: periodStart, end: now });
-      chartData = weeks.map(week => ({
-        date: `W${format(week, 'w')}`,
-        count: completedTasks.filter(t => isSameWeek(parseISO(t.completedAt!), week)).length
-      }));
-    } else {
-      periodStart = subYears(now, 1);
-      const months = eachMonthOfInterval({ start: periodStart, end: now });
-      chartData = months.map(month => ({
-        date: formatMonthName(month),
-        count: completedTasks.filter(t => isSameMonth(parseISO(t.completedAt!), month)).length
-      }));
-    }
-
-    const periodDone = completedTasks.filter(t => parseISO(t.completedAt!) >= periodStart).length;
+    // The first and last calendar days count in full, including partial weeks
+    // and months at the edges of the chart. The global total stays unfiltered.
+    const periodStart = period === 'yearly' ? subYears(now, 1) : subDays(now, period === 'weekly' ? 6 : 28);
+    const endExclusive = addDays(now, 1);
+    const dates = completedTasks.map(task => parseISO(task.completedAt!))
+      .filter(date => date >= periodStart && date < endExclusive);
+    const interval = { start: periodStart, end: now };
+    const periodDone = dates.length;
+    const chartData = period === 'weekly'
+      ? eachDayOfInterval(interval).map(day => ({
+          date: formatWeekday(day),
+          count: dates.filter(date => isSameDay(date, day)).length,
+        }))
+      : period === 'monthly'
+        ? eachWeekOfInterval(interval).map(week => ({
+            date: `W${format(week, 'w')}`,
+            count: dates.filter(date => isSameWeek(date, week)).length,
+          }))
+        : eachMonthOfInterval(interval).map(month => ({
+            date: formatMonthName(month),
+            count: dates.filter(date => isSameMonth(date, month)).length,
+          }));
 
     return { 
       chartData, 
@@ -91,7 +82,7 @@ export default function Stats() {
       periodDone,
       periodToDos: totalToDos // Assuming to-do doesn't vary by period start in the same way
     };
-  }, [tasks, projectId, period]);
+  }, [tasks, projectId, period, today]);
 
   return (
     <div className="app-page">
