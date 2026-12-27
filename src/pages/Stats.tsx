@@ -1,13 +1,14 @@
+import { Select } from '@3gaspo/app-ui/Select';
 import { formatWeekday, formatMonthName } from '@3gaspo/app-ui/formats';
 import { StateFeedback } from '../components/StateFeedback';
 import React, { useState, useMemo } from 'react';
 import { useData } from '../hooks/useData';
 import StatsChart from '../components/StatsChart';
-import { 
-  format, 
-  subDays, 
+import {
+  format,
+  subDays,
   addDays,
-  parseISO, 
+  parseISO,
   eachDayOfInterval,
   subYears,
   eachWeekOfInterval,
@@ -16,7 +17,7 @@ import {
   isSameWeek,
   isSameMonth
 } from 'date-fns';
-import { ChevronDown, CheckCircle, ListTodo } from 'lucide-react';
+import { CheckCircle, ListTodo } from 'lucide-react';
 import { getLeafTasks } from '../lib/tree';
 
 type Period = 'weekly' | 'monthly' | 'yearly';
@@ -32,10 +33,10 @@ export default function Stats() {
 
   const stats = useMemo(() => {
     const now = today;
-    
+
     // Filter by project
-    const projectSubtasks = projectId === 'all' 
-      ? tasks 
+    const projectSubtasks = projectId === 'all'
+      ? tasks
       : tasks.filter(t => {
           if (t.id === projectId) return true;
           const getRootId = (taskId: string): string => {
@@ -75,9 +76,9 @@ export default function Stats() {
             count: dates.filter(date => isSameMonth(date, month)).length,
           }));
 
-    return { 
-      chartData, 
-      overallDone: completedTasks.length, 
+    return {
+      chartData,
+      overallDone: completedTasks.length,
       overallToDo: totalToDos,
       periodDone,
       periodToDos: totalToDos // Assuming to-do doesn't vary by period start in the same way
@@ -89,49 +90,34 @@ export default function Stats() {
       {loading && <StateFeedback kind="loading" />}
       <header className="mb-10 space-y-4">
         <h1 className="text-4xl font-bold tracking-tight">Statistics</h1>
-        
-        <div className="ui-filter-grid flex gap-3">
-          <div className="relative flex-1">
-            <select 
-              aria-label="Project" value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              className="ui-field ui-field-trailing w-full h-14 pl-6 pr-12 bg-ui-section text-ui-text rounded-2xl border-none font-bold appearance-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all text-sm"
-            >
-              <option value="all" className="bg-ui-surface text-ui-text">All Projects</option>
-              {rootProjects.map(p => (
-                <option key={p.id} value={p.id} className="bg-ui-surface text-ui-text">{p.name}</option>
-              ))}
-            </select>
-            <div className="absolute right-6 top-1/2 -translate-y-1/2 pointer-events-none text-ui-ink/40">
-              <ChevronDown size={18} />
-            </div>
-          </div>
 
-          <div className="relative flex-1">
-            <select 
-              aria-label="Period" value={period}
-              onChange={(e) => setPeriod(e.target.value as Period)}
-              className="ui-field ui-field-trailing w-full h-14 pl-6 pr-12 bg-ui-section text-ui-text rounded-2xl border-none font-bold appearance-none focus:ring-2 focus:ring-black dark:focus:ring-white transition-all text-sm"
-            >
-              <option value="weekly" className="bg-ui-surface text-ui-text">Weekly</option>
-              <option value="monthly" className="bg-ui-surface text-ui-text">Monthly</option>
-              <option value="yearly" className="bg-ui-surface text-ui-text">Yearly</option>
-            </select>
-            <div className="absolute right-6 top-1/2 -translate-y-1/2 pointer-events-none text-ui-ink/40">
-              <ChevronDown size={18} />
-            </div>
-          </div>
+        <div className="ui-filter-grid">
+          <Select aria-label="Project" value={projectId} onValueChange={setProjectId}>
+            <option value="all">All Projects</option>
+            {rootProjects.map(p => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </Select>
+
+          <Select
+            aria-label="Period" value={period}
+            onValueChange={(nextValue) => setPeriod(nextValue as Period)}
+          >
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="yearly">Yearly</option>
+          </Select>
         </div>
       </header>
 
       <div className="space-y-4 mb-8">
         <div className="grid grid-cols-2 gap-4">
-          <MetricGroup 
+          <MetricGroup
             label="Overall"
             done={stats.overallDone}
             todo={stats.overallToDo}
           />
-          <MetricGroup 
+          <MetricGroup
             label="This Period"
             done={stats.periodDone}
             todo={stats.overallToDo}

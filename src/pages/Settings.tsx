@@ -1,3 +1,4 @@
+import { SettingsAccount, SettingsTheme, SettingsSignOut, SettingsExport, SettingsReset, SettingsFooter } from '@3gaspo/app-ui/SettingsLayout';
 import { GuestAccount } from '@3gaspo/app-ui/GuestAccount';
 import { isGuestSession } from '@3gaspo/app-ui/guestSession';
 import { ValidatedForm } from '../components/ValidatedForm';
@@ -16,22 +17,14 @@ import ResetModal from '../components/ResetModal';
 import packageJson from '../../package.json';
 import { 
   Settings as SettingsIcon, 
-  Moon, 
-  LogOut, 
-  Download, 
-  RotateCcw, 
   Mail, 
   Lock, 
   Eye, 
   EyeOff, 
-  User, 
-  Heart,
-  ChevronRight,
   ShieldCheck,
   ListOrdered
 } from 'lucide-react';
 
-const SUPPORT_URL = "https://ko-fi.com/3gaspo";
 
 export default function Settings() {
   const { user, settings, updateSettings, tasks, clearHistory, resetAll } = useData();
@@ -103,7 +96,7 @@ export default function Settings() {
       <section className="ui-section-card bg-ui-section p-8 rounded-[32px] space-y-4">
         <h2 className="ui-section-title text-[10px] font-black uppercase tracking-widest text-ui-ink/40">Appearance</h2>
         
-        <SettingsToggle checked={isDarkMode} disabled={saves.saving} onClick={toggleDarkMode} label="Dark Mode" icon={<Moon size={20} />} />
+        <SettingsTheme checked={isDarkMode} disabled={saves.saving} onClick={toggleDarkMode} />
 
         <SettingsToggle checked={isScoresEnabled} disabled={saves.saving} onClick={toggleShowScores} label="Show Priority Scores" icon={isScoresEnabled ? <Eye size={20} /> : <EyeOff size={20} />} />
 
@@ -133,26 +126,13 @@ export default function Settings() {
       </section>
 
       {/* Account */}
-      {isGuestSession ? <GuestAccount /> : <section className="ui-section-card bg-ui-section p-8 rounded-[32px] space-y-6">
-        <h2 className="ui-section-title text-[10px] font-black uppercase tracking-widest text-ui-ink/40">Account</h2>
-        {user ? (
-          <div className="space-y-4">
-            <div className="bg-ui-surface p-6 rounded-[24px] shadow-sm flex items-center gap-4">
-              <div className="w-12 h-12 bg-ui-primary text-ui-primary-text rounded-full flex items-center justify-center font-black">
-                {user.email?.[0].toUpperCase() || <User size={24} />}
-              </div>
-              <div>
-                <p className="ui-meta text-[10px] uppercase font-bold tracking-widest text-ui-ink/40 mb-0.5">Signed in as</p>
-                <p className="font-bold truncate max-w-[200px] text-ui-text">{user.email}</p>
-              </div>
-            </div>
-            <SettingsAction 
-              icon={<LogOut size={20} />} 
-              label="Disconnect" 
-              onClick={() => authProvider.signOut()} 
-            />
-          </div>
-        ) : (
+      {isGuestSession ? <GuestAccount /> : user ? (
+        <SettingsAccount email={user.email ?? ""}>
+          <SettingsSignOut onClick={() => authProvider.signOut()} />
+        </SettingsAccount>
+      ) : (
+        <section className="ui-section-card bg-ui-section space-y-6">
+          <h2 className="ui-section-title">Account</h2>
           <ValidatedForm onSubmit={handleAuth} className="space-y-4">
             <div className="space-y-4 bg-ui-surface p-6 rounded-[24px] shadow-sm">
               <h3 className="ui-item-title font-bold text-lg">{authForm.isLogin ? 'Sign in' : 'Create account'}</h3>
@@ -201,8 +181,8 @@ export default function Settings() {
               {authForm.isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
             </button>
           </ValidatedForm>
-        )}
-      </section>}
+        </section>
+      )}
 
       <HelpSection appName="Next" sections={featureGuide} />
 
@@ -210,47 +190,11 @@ export default function Settings() {
       <section className="ui-section-card bg-ui-section p-8 rounded-[32px] space-y-4">
         <h2 className="ui-section-title text-[10px] font-black uppercase tracking-widest text-ui-ink/40">Actions</h2>
         
-        <SettingsAction 
-          icon={<Download size={20} />} 
-          label="Download as CSV" 
-          onClick={() => downloadTasksAsCSV(tasks, settings.priority)} 
-        />
-        
-        <SettingsAction 
-          icon={<RotateCcw size={20} />} 
-          label="Reset data"
-          destructive
-          onClick={() => setIsResetModalOpen(true)}
-        />
+        <SettingsExport onClick={() => downloadTasksAsCSV(tasks, settings.priority)} />
+        <SettingsReset onClick={() => setIsResetModalOpen(true)} />
       </section>
 
-      <footer className="flex flex-col items-center gap-8 py-12 opacity-80 transition-opacity">
-        <div className="flex flex-col items-center text-center gap-2">
-           <img 
-            src="/gaspo_logo.svg" 
-            alt="Logo" 
-            className="w-40 h-40 dark:invert transition-all"
-            onError={(e) => {
-              (e.target as any).src = 'https://placehold.co/160x160?text=Next';
-            }}
-          />
-          <div>
-            <p className="font-bold">Next — version {packageJson.version}</p>
-            <p className="text-sm font-medium">GASPARD BERTHELIER</p>
-            <p className="text-xs">gberthelier.projet@gmail.com</p>
-          </div>
-        </div>
-
-        <a 
-          href={SUPPORT_URL} 
-          target="_blank" 
-          rel="noopener noreferrer"
-          className="flex items-center gap-2 px-6 h-12 bg-ui-primary text-ui-primary-text rounded-full font-bold shadow-lg transition-all"
-        >
-          <Heart size={16} fill="currentColor" />
-          Support the project
-        </a>
-      </footer>
+      <SettingsFooter appName="Next" version={packageJson.version} />
 
       <AnimatePresence>
         {isResetModalOpen && (
@@ -289,21 +233,4 @@ function DraftNumberInput({ value, onValueChange, ...props }: Omit<React.InputHT
     setDraft(event.target.value);
     onValueChange(event.target.value);
   }} />;
-}
-
-function SettingsAction({ icon, label, onClick, destructive }: { icon: React.ReactNode; label: string; onClick: () => void; destructive?: boolean }) {
-  return (
-    <button 
-      onClick={onClick}
-      className={"ui-setting-action " + (`w-full flex items-center justify-between p-6 rounded-[24px] transition-all bg-ui-surface shadow-sm group ${destructive ? 'hover:bg-red-50 dark:hover:bg-red-950/20' : ''}`)}
-    >
-      <div className="flex items-center gap-4">
-        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-colors ${destructive ? 'bg-red-50 dark:bg-red-950/30 text-red-500' : 'bg-ui-section text-ui-ink/40'}`}>
-          {icon}
-        </div>
-        <span className={`font-bold transition-colors ${destructive ? 'text-red-500' : ''}`}>{label}</span>
-      </div>
-      <ChevronRight size={20} className={destructive ? 'text-red-300' : 'text-ui-ink/30'} />
-    </button>
-  );
 }
